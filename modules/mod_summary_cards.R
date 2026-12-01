@@ -41,17 +41,9 @@ summary_cards_server <- function(id, data) {
       nrow(data())
     })
 
-    # Split semicolon-separated institution_ids and count unique values.
+    # Count distinct institutions via canonical IDs (see global.R).
     output$n_institutions <- renderText({
-      data() |>
-        pull(institution_ids) |>
-        paste(collapse = ";") |>
-        str_split(";") |>
-        unlist() |>
-        str_trim() |>
-        (\(x) x[!is.na(x) & x != ""])() |>
-        unique() |>
-        length()
+      count_institutions(data()$institution_uids)
     })
 
     # Split semicolon-separated ISO2 codes and count unique countries.

@@ -148,15 +148,7 @@ overview_server <- function(id) {
     })
 
     output$n_institutions <- renderText({
-      projects |>
-        pull(institution_ids) |>
-        paste(collapse = ";") |>
-        str_split(";") |>
-        unlist() |>
-        str_trim() |>
-        (\(x) x[!is.na(x) & x != ""])() |>
-        unique() |>
-        length()
+      count_institutions(projects$institution_uids)
     })
 
     output$n_countries <- renderText({

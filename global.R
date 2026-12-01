@@ -137,11 +137,23 @@ clean_col_name <- function(x) {
     str_remove_all("^_+")
 }
 
-projects <- projects_raw |>
-  rename_with(clean_col_name)
+# Trim leading/trailing spaces in every text column. In the semicolon-separated
+# name lists, also tidy spaces around each ";" so "LIENSs Laboratory ; X"
+# becomes "LIENSs Laboratory; X" and names match the institution dictionary.
+.tidy_list <- function(x) str_replace_all(x, "\\s*;\\s*", "; ")
 
-institutions <- institutions_raw |>
-  rename_with(clean_col_name)
+projects <- projects_raw %>%
+  rename_with(clean_col_name) %>%
+  mutate(
+    across(where(is.character), str_trim),
+    across(any_of(c("institutions_clean", "head_institutions")), .tidy_list)
+  )
+
+institutions <- institutions_raw %>%
+  rename_with(clean_col_name) %>%
+  mutate(across(where(is.character), str_trim))
+
+rm(.tidy_list)
 
 categorical_cols <- c(
   "public_private", "operational_status", "open_access", "scope",
@@ -163,6 +175,86 @@ institutions <- institutions |>
                                warn        = FALSE)
     )
   )
+
+
+# ==============================================================================
+# CANONICAL INSTITUTION IDS
+# institutions.csv has one row per project mention, so the same institution
+# appears under several IDs (e.g. AWI has 5). Each distinct institution name
+# gets one canonical ID (its lowest original ID) and project IDs are remapped
+# to it in `institution_uids`.
+#   - Counts use the canonical IDs. IDs are internal only: both downloads
+#     drop them (see institutions_dict and projects_export) until the IDs
+#     are fixed upstream in the data pipeline.
+#   - The network keeps using the original `institution_ids` (ID-level lookup
+#     to head_institution), so its behaviour is unchanged.
+#   - Project IDs missing from institutions.csv are dropped from the count.
+# ==============================================================================
+
+institutions <- institutions %>%
+  mutate(
+    cleaned_institution_name = str_squish(cleaned_institution_name),
+    head_institution         = str_squish(head_institution)
+  ) %>%
+  group_by(cleaned_institution_name) %>%
+  mutate(institution_uid = min(institution_id)) %>%
+  ungroup()
+
+.id_to_uid <- setNames(institutions$institution_uid,
+                       as.character(institutions$institution_id))
+
+.remap_ids <- function(id_str) {
+  if (is.na(id_str) || !nzchar(id_str)) return(NA_character_)
+  ids  <- str_trim(str_split(id_str, ";")[[1]])
+  uids <- unique(unname(.id_to_uid[ids]))
+  uids <- uids[!is.na(uids)]
+  if (length(uids) == 0) return(NA_character_)
+  paste(sort(uids), collapse = ";")
+}
+
+projects <- projects %>%
+  mutate(
+    institution_ids  = as.character(institution_ids),
+    institution_uids = vapply(institution_ids, .remap_ids, character(1),
+                              USE.NAMES = FALSE)
+  )
+
+# Count distinct institutions in a vector of semicolon-separated canonical IDs.
+count_institutions <- function(uids) {
+  ids <- uids %>%
+    na.omit() %>%
+    str_split(";") %>%
+    unlist() %>%
+    str_trim()
+  n_distinct(ids[nzchar(ids)])
+}
+
+# Dictionary for download: one row per distinct institution, no IDs. Where
+# duplicate rows disagree (head, country, homepage) the distinct values are
+# collapsed.
+.collapse_distinct <- function(x) {
+  x <- unique(x[!is.na(x) & nzchar(x)])
+  if (length(x) == 0) NA_character_ else paste(x, collapse = "; ")
+}
+
+institutions_dict <- institutions %>%
+  group_by(institution_uid) %>%
+  summarise(
+    cleaned_institution_name = first(cleaned_institution_name),
+    head_institution         = .collapse_distinct(head_institution),
+    country_iso2             = .collapse_distinct(country_iso2),
+    country_name             = .collapse_distinct(country_name),
+    homepage                 = .collapse_distinct(homepage),
+    .groups = "drop"
+  ) %>%
+  select(-institution_uid) %>%
+  arrange(cleaned_institution_name)
+
+# Full dataset for download: no ID columns.
+projects_export <- projects %>%
+  select(-institution_ids, -institution_uids)
+
+rm(.id_to_uid, .remap_ids, .collapse_distinct)
 
 
 # ==============================================================================

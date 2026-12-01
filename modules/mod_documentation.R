@@ -253,23 +253,23 @@ documentation_server <- function(id) {
     # ---- Full dataset downloads ----------------------------------------------
     output$download_full_csv <- downloadHandler(
       filename = function() paste0("twinpolitics_gcomp_", Sys.Date(), ".csv"),
-      content  = function(file) write.csv(projects, file, row.names = FALSE)
+      content  = function(file) write.csv(projects_export, file, row.names = FALSE)
     )
 
     output$download_full_excel <- downloadHandler(
       filename = function() paste0("twinpolitics_gcomp_", Sys.Date(), ".xlsx"),
-      content  = function(file) writexl::write_xlsx(projects, file)
+      content  = function(file) writexl::write_xlsx(projects_export, file)
     )
 
     # ---- Institution dictionary downloads ------------------------------------
     output$download_inst_csv <- downloadHandler(
       filename = function() paste0("twinpolitics_gcomp_institutions_", Sys.Date(), ".csv"),
-      content  = function(file) write.csv(institutions, file, row.names = FALSE)
+      content  = function(file) write.csv(institutions_dict, file, row.names = FALSE)
     )
 
     output$download_inst_excel <- downloadHandler(
       filename = function() paste0("twinpolitics_gcomp_institutions_", Sys.Date(), ".xlsx"),
-      content  = function(file) writexl::write_xlsx(institutions, file)
+      content  = function(file) writexl::write_xlsx(institutions_dict, file)
     )
 
   })
